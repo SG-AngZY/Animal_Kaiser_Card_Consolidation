@@ -1,0 +1,62 @@
+(async () => {
+  // Load JSZip
+  if (typeof JSZip === "undefined") {
+    await new Promise(resolve => {
+      const s = document.createElement("script");
+      s.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+      s.onload = resolve;
+      document.head.appendChild(s);
+    });
+  }
+
+  const zip = new JSZip();
+  const folder = zip.folder("AKPLUS_IMAGES");
+
+  const found = new Set();
+
+  // 1. Scan HTML source
+  document.documentElement.innerHTML.match(/[^"'() ]+\.jpe?g/gi)?.forEach(u => found.add(u));
+
+  // 2. Scan all elements attributes
+  [...document.querySelectorAll("*")].forEach(el => {
+    [...el.attributes].forEach(attr => {
+      if (/\.jpe?g/i.test(attr.value)) found.add(attr.value);
+    });
+
+    const bg = getComputedStyle(el).backgroundImage;
+    if (bg.includes(".jpg") || bg.includes(".jpeg")) {
+      const m = bg.match(/url\(["']?(.*?)["']?\)/);
+      if (m) found.add(m[1]);
+    }
+  });
+
+  const urls = [...found].map(u => new URL(u, location.href).href);
+
+  console.log("Found images:", urls);
+
+  let count = 1;
+
+  for (const url of urls) {
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+
+      const filename =
+        decodeURIComponent(url.split("/").pop().split("?")[0]) ||
+        `image_${count}.jpeg`;
+
+      folder.file(filename, blob);
+      console.log("Added:", filename);
+      count++;
+    } catch (e) {
+      console.log("Failed:", url);
+    }
+  }
+
+  const content = await zip.generateAsync({ type: "blob" });
+
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(content);
+  a.download = "AKPLUS_IMAGES.zip";
+  a.click();
+})();
